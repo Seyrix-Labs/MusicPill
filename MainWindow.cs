@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -1216,6 +1217,8 @@ namespace MusicPillWidget
             {
                 _lastMediaKey = string.Empty;
                 _lastArtworkData = null;
+                _titleText.ToolTip = null;
+                UpdateMarquee();
             }
 
             ApplyLayout(true);
@@ -1228,6 +1231,7 @@ namespace MusicPillWidget
         private void UpdateMediaVisuals(MediaSnapshot snapshot)
         {
             _titleText.Text = snapshot.Title ?? string.Empty;
+            _titleText.ToolTip = string.IsNullOrWhiteSpace(snapshot.Title) ? null : snapshot.Title;
             string artist = snapshot.Artist;
             if (string.IsNullOrWhiteSpace(artist))
             {
@@ -1282,6 +1286,7 @@ namespace MusicPillWidget
         private DateTime _marqueeHoldUntil;
         private string _lastMarqueeTitle = string.Empty;
         private double _lastMarqueeViewWidth = -1;
+        private double _lastMarqueeFontSize = -1;
 
         private void UpdateMarquee()
         {
@@ -1293,6 +1298,7 @@ namespace MusicPillWidget
             {
                 _lastMarqueeTitle = string.Empty;
                 _lastMarqueeViewWidth = -1;
+                _lastMarqueeFontSize = -1;
                 _titleTransform.X = 0;
                 _titleText.BeginAnimation(UIElement.OpacityProperty, null);
                 _titleText.Opacity = 1;
@@ -1308,13 +1314,17 @@ namespace MusicPillWidget
             }
 
             // Avoid restarting the scroll cycle on minor size-animation ticks for the same song & width
-            if (_titleText.Text == _lastMarqueeTitle && Math.Abs(viewWidth - _lastMarqueeViewWidth) < 2.0 && _marqueeTimer.IsEnabled)
+            if (_titleText.Text == _lastMarqueeTitle
+                && Math.Abs(viewWidth - _lastMarqueeViewWidth) < 2.0
+                && Math.Abs(_titleText.FontSize - _lastMarqueeFontSize) < 0.1
+                && _marqueeTimer.IsEnabled)
             {
                 return;
             }
 
             _lastMarqueeTitle = _titleText.Text;
             _lastMarqueeViewWidth = viewWidth;
+            _lastMarqueeFontSize = _titleText.FontSize;
 
             _titleTransform.X = 0;
             _titleText.BeginAnimation(UIElement.OpacityProperty, null);
@@ -1323,9 +1333,7 @@ namespace MusicPillWidget
             _marqueeResetAt = DateTime.MinValue;
             _marqueeHoldUntil = DateTime.UtcNow.AddMilliseconds(1200);
 
-            _titleText.Width = double.NaN;
-            _titleText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double textWidth = Math.Ceiling(_titleText.DesiredSize.Width);
+            double textWidth = MeasureTitleWidth();
             if (textWidth <= viewWidth)
             {
                 _titleText.Width = double.NaN;
@@ -1339,6 +1347,25 @@ namespace MusicPillWidget
             {
                 _marqueeTimer.Start();
             }
+        }
+
+        private double MeasureTitleWidth()
+        {
+            var typeface = new Typeface(
+                _titleText.FontFamily,
+                _titleText.FontStyle,
+                _titleText.FontWeight,
+                _titleText.FontStretch);
+            var formattedText = new FormattedText(
+                _titleText.Text,
+                CultureInfo.CurrentCulture,
+                _titleText.FlowDirection,
+                typeface,
+                _titleText.FontSize,
+                _titleText.Foreground);
+
+            // Leave a little room for fractional glyph advances so the final character is not clipped.
+            return Math.Ceiling(formattedText.WidthIncludingTrailingWhitespace) + 2;
         }
 
         private void OnMarqueeTick()
