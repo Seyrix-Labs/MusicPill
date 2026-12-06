@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -60,9 +59,8 @@ namespace MusicPillWidget
         private TextBlock _artistText;
         private TextBlock _statusText;
         private TextBlock _timeText;
-        private Grid _titleViewport;
-        private TranslateTransform _titleTransform;
-        private double _marqueeEndX;
+        private ScrollViewer _titleViewport;
+        private double _marqueeEndOffset;
         private DateTime _marqueeResetAt;
         private bool _marqueeFadingOut;
         private MediaSnapshot _snapshot;
@@ -341,11 +339,17 @@ namespace MusicPillWidget
             };
             statusRow.Children.Add(_timeText);
 
-            _titleTransform = new TranslateTransform();
-            _titleText.RenderTransform = _titleTransform;
-            _titleViewport = new Grid { ClipToBounds = true };
+            _titleViewport = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                CanContentScroll = false,
+                ClipToBounds = true,
+                Background = Brushes.Transparent,
+                Focusable = false
+            };
             _titleViewport.SizeChanged += (sender, args) => UpdateMarquee();
-            _titleViewport.Children.Add(_titleText);
+            _titleViewport.Content = _titleText;
 
             info.Children.Add(_titleViewport);
             Grid.SetRow(_titleViewport, 0);
@@ -1286,11 +1290,12 @@ namespace MusicPillWidget
         private DateTime _marqueeHoldUntil;
         private string _lastMarqueeTitle = string.Empty;
         private double _lastMarqueeViewWidth = -1;
+        private double _lastMarqueeScrollWidth = -1;
         private double _lastMarqueeFontSize = -1;
 
         private void UpdateMarquee()
         {
-            if (_titleViewport == null || _titleText == null || _titleTransform == null)
+            if (_titleViewport == null || _titleText == null)
             {
                 return;
             }
@@ -1298,8 +1303,9 @@ namespace MusicPillWidget
             {
                 _lastMarqueeTitle = string.Empty;
                 _lastMarqueeViewWidth = -1;
+                _lastMarqueeScrollWidth = -1;
                 _lastMarqueeFontSize = -1;
-                _titleTransform.X = 0;
+                _titleViewport.ScrollToHorizontalOffset(0);
                 _titleText.BeginAnimation(UIElement.OpacityProperty, null);
                 _titleText.Opacity = 1;
                 _marqueeFadingOut = false;
@@ -1313,9 +1319,13 @@ namespace MusicPillWidget
                 return;
             }
 
+            _titleViewport.UpdateLayout();
+            double scrollWidth = Math.Max(0, _titleViewport.ScrollableWidth);
+
             // Avoid restarting the scroll cycle on minor size-animation ticks for the same song & width
             if (_titleText.Text == _lastMarqueeTitle
                 && Math.Abs(viewWidth - _lastMarqueeViewWidth) < 2.0
+                && Math.Abs(scrollWidth - _lastMarqueeScrollWidth) < 2.0
                 && Math.Abs(_titleText.FontSize - _lastMarqueeFontSize) < 0.1
                 && _marqueeTimer.IsEnabled)
             {
@@ -1324,53 +1334,32 @@ namespace MusicPillWidget
 
             _lastMarqueeTitle = _titleText.Text;
             _lastMarqueeViewWidth = viewWidth;
+            _lastMarqueeScrollWidth = scrollWidth;
             _lastMarqueeFontSize = _titleText.FontSize;
 
-            _titleTransform.X = 0;
+            _titleViewport.ScrollToHorizontalOffset(0);
             _titleText.BeginAnimation(UIElement.OpacityProperty, null);
             _titleText.Opacity = 1;
             _marqueeFadingOut = false;
             _marqueeResetAt = DateTime.MinValue;
             _marqueeHoldUntil = DateTime.UtcNow.AddMilliseconds(1200);
 
-            double textWidth = MeasureTitleWidth();
-            if (textWidth <= viewWidth)
+            if (scrollWidth <= 1)
             {
-                _titleText.Width = double.NaN;
                 _marqueeTimer.Stop();
                 return;
             }
 
-            _titleText.Width = textWidth;
-            _marqueeEndX = -(textWidth - viewWidth);
+            _marqueeEndOffset = scrollWidth;
             if (!_marqueeTimer.IsEnabled)
             {
                 _marqueeTimer.Start();
             }
         }
 
-        private double MeasureTitleWidth()
-        {
-            var typeface = new Typeface(
-                _titleText.FontFamily,
-                _titleText.FontStyle,
-                _titleText.FontWeight,
-                _titleText.FontStretch);
-            var formattedText = new FormattedText(
-                _titleText.Text,
-                CultureInfo.CurrentCulture,
-                _titleText.FlowDirection,
-                typeface,
-                _titleText.FontSize,
-                _titleText.Foreground);
-
-            // Leave a little room for fractional glyph advances so the final character is not clipped.
-            return Math.Ceiling(formattedText.WidthIncludingTrailingWhitespace) + 2;
-        }
-
         private void OnMarqueeTick()
         {
-            if (_titleTransform == null || _titleText == null)
+            if (_titleViewport == null || _titleText == null)
             {
                 _marqueeTimer.Stop();
                 return;
@@ -1380,7 +1369,7 @@ namespace MusicPillWidget
             {
                 if (now >= _marqueeResetAt)
                 {
-                    _titleTransform.X = 0;
+                    _titleViewport.ScrollToHorizontalOffset(0);
                     _titleText.BeginAnimation(UIElement.OpacityProperty, null);
                     _titleText.Opacity = 0;
                     AnimateOpacity(_titleText, 1, 180);
@@ -1395,16 +1384,24 @@ namespace MusicPillWidget
                 return;
             }
 
-            double next = _titleTransform.X - 1.5;
-            if (next <= _marqueeEndX)
+            double endOffset = Math.Min(_marqueeEndOffset, _titleViewport.ScrollableWidth);
+            if (endOffset <= 1)
             {
-                _titleTransform.X = _marqueeEndX;
+                _titleViewport.ScrollToHorizontalOffset(0);
+                _marqueeTimer.Stop();
+                return;
+            }
+
+            double next = _titleViewport.HorizontalOffset + 1.5;
+            if (next >= endOffset)
+            {
+                _titleViewport.ScrollToHorizontalOffset(endOffset);
                 AnimateOpacity(_titleText, 0, 180);
                 _marqueeFadingOut = true;
                 _marqueeResetAt = now.AddMilliseconds(300);
                 return;
             }
-            _titleTransform.X = next;
+            _titleViewport.ScrollToHorizontalOffset(next);
         }
 
         private void SetPlayPauseIcon(bool playing)
