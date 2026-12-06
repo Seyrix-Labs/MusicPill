@@ -16,18 +16,17 @@ Media controls depend on the player exposing a Windows System Media Transport Co
 
 ## Build
 
-The included build script targets Windows and invokes the .NET Framework C# compiler directly. It expects the framework compiler and Windows metadata files at their standard paths.
+Music Pill targets .NET Framework 4.8 and uses WPF plus Windows media-session APIs. The project file restores the Windows SDK contracts and .NET Framework reference assemblies through NuGet, so the build does not depend on hard-coded Windows SDK paths.
 
-1. Open **Windows PowerShell** in the project folder.
-2. Run:
+Install the .NET SDK, then build from the project folder:
 
-   ```powershell
-   .\Build.ps1
-   ```
+```powershell
+dotnet build MusicPillWidget.csproj --configuration Release
+```
 
-3. Start `MusicPillWidget.exe` from the project folder.
+The executable is created at `bin\Release\net48\MusicPillWidget.exe`. You can also run `.\Build.ps1` from PowerShell as a convenience wrapper.
 
-If the build reports missing compiler or metadata files, install or repair the Windows .NET Framework developer tools and use a Windows SDK that provides the Windows metadata files referenced in `Build.ps1`.
+The project uses the SDK-style C# project format. Its source files are included automatically, including `PillTextBlock.cs`.
 
 ## Use
 
