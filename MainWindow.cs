@@ -190,6 +190,7 @@ namespace MusicPillWidget
                 SnapsToDevicePixels = true
             };
             _pill.MouseLeftButtonDown += OnPillMouseLeftButtonDown;
+            _pill.LostMouseCapture += OnMouseCaptureLost;
             _pill.MouseEnter += OnPillMouseEnter;
             _pill.MouseLeave += OnPillMouseLeave;
             BuildContextMenu();
@@ -269,6 +270,7 @@ namespace MusicPillWidget
             };
             _artworkHost.Children.Add(_artworkImage);
             _artworkHost.Children.Add(_artworkPlaceholder);
+            _artworkHost.SizeChanged += (sender, args) => UpdateArtworkClip();
             _artworkBorder.Child = _artworkHost;
             _expandedPanel.Children.Add(_artworkBorder);
             Grid.SetColumn(_artworkBorder, 0);
@@ -442,6 +444,7 @@ namespace MusicPillWidget
                 IsHitTestVisible = false
             };
             handle.MouseLeftButtonDown += (sender, args) => BeginResize(mode, handle, args);
+            handle.LostMouseCapture += OnMouseCaptureLost;
             _handlesGrid.Children.Add(handle);
             _handles.Add(handle);
         }
@@ -742,6 +745,36 @@ namespace MusicPillWidget
             _isAnimatingSize = false;
         }
 
+        private void CompleteSizeAnimation()
+        {
+            if (!_isAnimatingSize)
+            {
+                return;
+            }
+
+            StopSizeAnimation();
+            _isApplyingSettings = true;
+            try
+            {
+                Width = _animTargetOuterWidth;
+                Height = _animTargetOuterHeight;
+                Left = _animTargetLeft;
+                Top = _animTargetTop;
+                ClampPillToScreen();
+            }
+            finally
+            {
+                _isApplyingSettings = false;
+            }
+
+            if (_hasMedia)
+            {
+                _settings.Width = _animTargetPillWidth;
+                _settings.Height = _animTargetPillHeight;
+            }
+            PersistAll();
+        }
+
         private static void NormalizeExpandedSize(double width, double height, out double pillWidth, out double pillHeight)
         {
             pillHeight = Math.Max(MinPillHeight, Math.Min(MaxPillHeight, height));
@@ -788,7 +821,7 @@ namespace MusicPillWidget
             {
                 return;
             }
-            StopSizeAnimation();
+            CompleteSizeAnimation();
             _isDragging = true;
             _dragStartCursor = GetScreenPosition(e);
             _dragStartLeft = Left;
@@ -854,13 +887,32 @@ namespace MusicPillWidget
             }
         }
 
+        private void OnMouseCaptureLost(object sender, MouseEventArgs e)
+        {
+            if (_isDragging && !_pill.IsMouseCaptured)
+            {
+                _isDragging = false;
+                ClampPillToScreen();
+                PersistPosition();
+            }
+
+            if (_isResizing && (_resizeHandle == null || !_resizeHandle.IsMouseCaptured))
+            {
+                _isResizing = false;
+                _resizeMode = 0;
+                _resizeHandle = null;
+                ClampPillToScreen();
+                PersistAll();
+            }
+        }
+
         private void BeginResize(int mode, Border handle, MouseButtonEventArgs e)
         {
             if (!_hasMedia || _settings.PositionLocked)
             {
                 return;
             }
-            StopSizeAnimation();
+            CompleteSizeAnimation();
             _isResizing = true;
             _resizeMode = mode;
             _resizeHandle = handle;
@@ -919,6 +971,27 @@ namespace MusicPillWidget
 
             double pillWidth = width - ShadowMargin * 2;
             double pillHeight = height - ShadowMargin * 2;
+            double maxPillWidth = MaxPillWidth;
+            if (pillWidth > maxPillWidth)
+            {
+                double excess = pillWidth - maxPillWidth;
+                pillWidth = maxPillWidth;
+                width = pillWidth + ShadowMargin * 2;
+                if ((_resizeMode & ResizeLeft) != 0)
+                {
+                    left += excess;
+                }
+            }
+            if (pillHeight > MaxPillHeight)
+            {
+                double excess = pillHeight - MaxPillHeight;
+                pillHeight = MaxPillHeight;
+                height = pillHeight + ShadowMargin * 2;
+                if ((_resizeMode & ResizeTop) != 0)
+                {
+                    top += excess;
+                }
+            }
             double maxPillHeight = pillWidth / MinAspect;
             if (pillHeight > maxPillHeight)
             {
@@ -1042,12 +1115,7 @@ namespace MusicPillWidget
             }
             double cornerRadius = _settings.ArtworkRounded ? artwork * _settings.ArtworkRoundness : 0;
             _artworkBorder.CornerRadius = new CornerRadius(Math.Max(0, cornerRadius));
-            if (_artworkHost != null)
-            {
-                var clip = new RectangleGeometry(new Rect(0, 0, artwork, artwork), Math.Max(0, cornerRadius), Math.Max(0, cornerRadius));
-                clip.Freeze();
-                _artworkHost.Clip = clip;
-            }
+            UpdateArtworkClip();
             _artworkPlaceholder.FontSize = Math.Max(14, artwork * 0.42);
             double controlsWidth = Math.Max(108, Math.Min(160, _pill.ActualHeight * 1.45));
             _controlsPanel.Width = controlsWidth;
@@ -1057,6 +1125,21 @@ namespace MusicPillWidget
             _statusText.FontSize = Math.Max(8, 10 * fontScale);
             _timeText.FontSize = Math.Max(8, 10 * fontScale);
             UpdateMarquee();
+        }
+
+        private void UpdateArtworkClip()
+        {
+            if (_artworkHost == null || _artworkHost.ActualWidth <= 0 || _artworkHost.ActualHeight <= 0)
+            {
+                return;
+            }
+            double radius = _settings.ArtworkRounded
+                ? Math.Min(_artworkHost.ActualWidth, _artworkHost.ActualHeight) * _settings.ArtworkRoundness
+                : 0;
+            var clip = new RectangleGeometry(
+                new Rect(0, 0, _artworkHost.ActualWidth, _artworkHost.ActualHeight), radius, radius);
+            clip.Freeze();
+            _artworkHost.Clip = clip;
         }
 
         private void ScheduleSave()

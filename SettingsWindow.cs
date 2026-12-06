@@ -53,16 +53,24 @@ namespace MusicPillWidget
             AddHeader(panel, "Music Pill");
             AddDescription(panel, "Drag the pill anywhere. Drag its edges or corners to resize. Right-click it for quick actions.");
 
-            _widthSlider = AddSlider(panel, "Width", 200, 900, _store.Settings.Width, 1,
+            _widthSlider = AddSlider(panel, "Width", 200, 1400, _store.Settings.Width, 1,
                 value =>
                 {
                     _store.Settings.Width = value;
+                    if (_store.Settings.Height > value / 1.5)
+                    {
+                        _heightSlider.Value = Math.Max(64, value / 1.5);
+                    }
                     ApplyLive();
                 });
-            _heightSlider = AddSlider(panel, "Height", 48, 180, _store.Settings.Height, 1,
+            _heightSlider = AddSlider(panel, "Height", 64, 180, _store.Settings.Height, 1,
                 value =>
                 {
                     _store.Settings.Height = value;
+                    if (_store.Settings.Width < value * 1.5)
+                    {
+                        _widthSlider.Value = Math.Min(1400, value * 1.5);
+                    }
                     ApplyLive();
                 });
 
