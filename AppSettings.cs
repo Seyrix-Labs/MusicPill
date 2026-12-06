@@ -116,8 +116,8 @@ namespace MusicPillWidget
             {
                 settings.FontScale = 1.4;
             }
-            settings.Width = Clamp(settings.Width, 200, 1200, 460);
-            settings.Height = Clamp(settings.Height, 64, 220, 96);
+            settings.Width = Clamp(settings.Width, 200, 1400, 460);
+            settings.Height = Clamp(settings.Height, 64, 180, 96);
             settings.Opacity = Clamp(settings.Opacity, 0.35, 1.0, 0.88);
             settings.ArtworkScale = Clamp(settings.ArtworkScale, 0.6, 1.2, 1.0);
             settings.ArtworkRoundness = Clamp(settings.ArtworkRoundness, 0.0, 0.5, 0.16);
@@ -163,18 +163,13 @@ namespace MusicPillWidget
             Settings.LaunchAtStartup = enabled;
             try
             {
-                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                using (var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
                 {
-                    if (key == null)
-                    {
-                        return;
-                    }
-
-                    if (enabled)
+                    if (key != null && enabled)
                     {
                         key.SetValue("MusicPillWidget", "\"" + GetExecutablePath() + "\"");
                     }
-                    else
+                    else if (key != null)
                     {
                         key.DeleteValue("MusicPillWidget", false);
                     }

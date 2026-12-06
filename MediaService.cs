@@ -403,7 +403,7 @@ namespace MusicPillWidget
                 }
 
                 int score = 0;
-                if (currentSession != null && string.Equals(hook.Session.SourceAppUserModelId, currentSession.SourceAppUserModelId, StringComparison.OrdinalIgnoreCase))
+                if (currentSession != null && string.Equals(SessionKey(hook.Session), SessionKey(currentSession), StringComparison.Ordinal))
                 {
                     score += 100;
                 }
