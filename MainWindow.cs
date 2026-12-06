@@ -29,6 +29,7 @@ namespace MusicPillWidget
         private const int ResizeTop = 2;
         private const int ResizeRight = 4;
         private const int ResizeBottom = 8;
+        private const double MarqueeGap = 48;
 
         private static readonly Geometry PreviousGeometry = Geometry.Parse("M5 6h2v12H5z M19 6l-8 6 8 6z");
         private static readonly Geometry PlayGeometry = Geometry.Parse("M8 5l11 7-11 7z");
@@ -59,10 +60,10 @@ namespace MusicPillWidget
         private PillTextBlock _artistText;
         private TextBlock _statusText;
         private TextBlock _timeText;
+        private TextBlock _marqueeRepeatText;
+        private StackPanel _marqueeTrack;
         private ScrollViewer _titleViewport;
         private double _marqueeEndOffset;
-        private DateTime _marqueeResetAt;
-        private bool _marqueeFadingOut;
         private MediaSnapshot _snapshot;
         private Border _statusDot;
         private Grid _controlsPanel;
@@ -295,6 +296,20 @@ namespace MusicPillWidget
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            _marqueeRepeatText = new TextBlock
+            {
+                FontSize = _titleText.FontSize,
+                FontWeight = _titleText.FontWeight,
+                Foreground = _titleText.Foreground,
+                TextTrimming = TextTrimming.None,
+                TextWrapping = TextWrapping.NoWrap,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(MarqueeGap, 0, 0, 0)
+            };
+            _marqueeTrack = new StackPanel { Orientation = Orientation.Horizontal };
+            _marqueeTrack.Children.Add(_titleText);
+            _marqueeTrack.Children.Add(_marqueeRepeatText);
             _artistText = new PillTextBlock
             {
                 FontSize = 11,
@@ -349,7 +364,7 @@ namespace MusicPillWidget
                 Focusable = false
             };
             _titleViewport.SizeChanged += (sender, args) => UpdateMarquee();
-            _titleViewport.Content = _titleText;
+            _titleViewport.Content = _marqueeTrack;
 
             info.Children.Add(_titleViewport);
             Grid.SetRow(_titleViewport, 0);
@@ -1306,13 +1321,16 @@ namespace MusicPillWidget
                 _lastMarqueeViewWidth = -1;
                 _lastMarqueeScrollWidth = -1;
                 _lastMarqueeFontSize = -1;
+                _marqueeRepeatText.Text = string.Empty;
                 _titleViewport.ScrollToHorizontalOffset(0);
                 _titleText.BeginAnimation(UIElement.OpacityProperty, null);
                 _titleText.Opacity = 1;
-                _marqueeFadingOut = false;
                 _marqueeTimer.Stop();
                 return;
             }
+
+            _marqueeRepeatText.Text = _titleText.Text;
+            _marqueeRepeatText.FontSize = _titleText.FontSize;
 
             double viewWidth = Math.Max(0, _titleViewport.ActualWidth);
             if (viewWidth <= 0)
@@ -1341,17 +1359,19 @@ namespace MusicPillWidget
             _titleViewport.ScrollToHorizontalOffset(0);
             _titleText.BeginAnimation(UIElement.OpacityProperty, null);
             _titleText.Opacity = 1;
-            _marqueeFadingOut = false;
-            _marqueeResetAt = DateTime.MinValue;
             _marqueeHoldUntil = DateTime.UtcNow.AddMilliseconds(1200);
 
-            if (scrollWidth <= 1)
+            double titleWidth = Math.Max(0, _titleText.ActualWidth);
+            if (titleWidth <= viewWidth + 1)
             {
                 _marqueeTimer.Stop();
+                _titleViewport.ScrollToHorizontalOffset(0);
                 return;
             }
 
-            _marqueeEndOffset = scrollWidth;
+            // One full copy plus the gap is the repeat distance. The second copy
+            // keeps the viewport filled when the offset wraps back to zero.
+            _marqueeEndOffset = titleWidth + MarqueeGap;
             if (!_marqueeTimer.IsEnabled)
             {
                 _marqueeTimer.Start();
@@ -1366,27 +1386,13 @@ namespace MusicPillWidget
                 return;
             }
             DateTime now = DateTime.UtcNow;
-            if (_marqueeFadingOut)
-            {
-                if (now >= _marqueeResetAt)
-                {
-                    _titleViewport.ScrollToHorizontalOffset(0);
-                    _titleText.BeginAnimation(UIElement.OpacityProperty, null);
-                    _titleText.Opacity = 0;
-                    AnimateOpacity(_titleText, 1, 180);
-                    _marqueeFadingOut = false;
-                    _marqueeHoldUntil = now.AddMilliseconds(500);
-                }
-                return;
-            }
-
             if (now < _marqueeHoldUntil)
             {
                 return;
             }
 
-            double endOffset = Math.Min(_marqueeEndOffset, _titleViewport.ScrollableWidth);
-            if (endOffset <= 1)
+            double cycleWidth = _marqueeEndOffset;
+            if (cycleWidth <= 1 || _titleViewport.ScrollableWidth + 1 < cycleWidth)
             {
                 _titleViewport.ScrollToHorizontalOffset(0);
                 _marqueeTimer.Stop();
@@ -1394,13 +1400,9 @@ namespace MusicPillWidget
             }
 
             double next = _titleViewport.HorizontalOffset + 1.5;
-            if (next >= endOffset)
+            if (next >= cycleWidth)
             {
-                _titleViewport.ScrollToHorizontalOffset(endOffset);
-                AnimateOpacity(_titleText, 0, 180);
-                _marqueeFadingOut = true;
-                _marqueeResetAt = now.AddMilliseconds(300);
-                return;
+                next -= cycleWidth;
             }
             _titleViewport.ScrollToHorizontalOffset(next);
         }
