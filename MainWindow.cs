@@ -56,7 +56,7 @@ namespace MusicPillWidget
         private TextBlock _artworkPlaceholder;
         private Grid _artworkHost;
         private TextBlock _titleText;
-        private TextBlock _artistText;
+        private PillTextBlock _artistText;
         private TextBlock _statusText;
         private TextBlock _timeText;
         private ScrollViewer _titleViewport;
@@ -295,7 +295,7 @@ namespace MusicPillWidget
                 HorizontalAlignment = HorizontalAlignment.Left,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            _artistText = new TextBlock
+            _artistText = new PillTextBlock
             {
                 FontSize = 11,
                 Foreground = CreateFrozenBrush(Color.FromArgb(190, 255, 255, 255)),
@@ -1131,6 +1131,7 @@ namespace MusicPillWidget
             _artistText.FontSize = Math.Max(9, _pill.ActualHeight * 0.115 * fontScale);
             _statusText.FontSize = Math.Max(8, 10 * fontScale);
             _timeText.FontSize = Math.Max(8, 10 * fontScale);
+            _artistText.RefreshMaxLines();
             UpdateMarquee();
         }
 
