@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using Windows.Foundation;
 using Windows.Media.Control;
@@ -121,6 +122,7 @@ namespace MusicPillWidget
         private bool _refreshing;
         private bool _refreshQueued;
         private bool _disposed;
+        private SynchronizationContext _context;
 
         public event EventHandler<MediaSnapshot> SnapshotChanged;
         public event EventHandler<Exception> Error;
@@ -132,6 +134,7 @@ namespace MusicPillWidget
 
         public async void Start()
         {
+            _context = SynchronizationContext.Current;
             try
             {
                 _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask();
@@ -248,9 +251,17 @@ namespace MusicPillWidget
             return _selectedHook == null ? null : _selectedHook.Session;
         }
 
-        private async void TriggerRefresh()
+        private void TriggerRefresh()
         {
-            await RefreshAsync();
+            var context = _context;
+            if (context != null)
+            {
+                context.Post(state => { _ = RefreshAsync(); }, null);
+            }
+            else
+            {
+                _ = RefreshAsync();
+            }
         }
 
         private async Task RefreshAsync()
@@ -483,15 +494,13 @@ namespace MusicPillWidget
             string key = (properties.Title ?? "") + "|" + (properties.Artist ?? "") + "|" + (properties.AlbumTitle ?? "");
             if (properties.Thumbnail == null)
             {
+                if (hook.ArtworkKey != key)
+                {
+                    hook.ArtworkBytes = null;
+                }
                 hook.ArtworkKey = key;
-                hook.ArtworkBytes = null;
                 return;
             }
-            if (hook.ArtworkKey == key && hook.ArtworkBytes != null)
-            {
-                return;
-            }
-
             try
             {
                 using (var stream = await properties.Thumbnail.OpenReadAsync().AsTask())

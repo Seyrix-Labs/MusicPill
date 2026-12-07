@@ -54,6 +54,8 @@ namespace MusicPillWidget
         private ColumnDefinition _controlsColumn;
         private Border _artworkBorder;
         private Image _artworkImage;
+        private Grid _artworkBackgroundHost;
+        private Image _artworkBackground;
         private TextBlock _artworkPlaceholder;
         private Grid _artworkHost;
         private TextBlock _titleText;
@@ -148,6 +150,22 @@ namespace MusicPillWidget
             return brush;
         }
 
+        private static Color ParseAccentColor(string value)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    var color = (Color)ColorConverter.ConvertFromString(value);
+                    return color;
+                }
+            }
+            catch
+            {
+            }
+            return Color.FromRgb(13, 13, 19);
+        }
+
         private void OnStoreChanged(object sender, EventArgs e)
         {
             ApplySettings(true);
@@ -198,6 +216,21 @@ namespace MusicPillWidget
 
             _contentGrid = new Grid { Background = Brushes.Transparent };
             _pill.Child = _contentGrid;
+            _artworkBackgroundHost = new Grid
+            {
+                Background = Brushes.Transparent,
+                Visibility = Visibility.Collapsed
+            };
+            _artworkBackground = new Image
+            {
+                Stretch = Stretch.UniformToFill,
+                Opacity = 0.3,
+                IsHitTestVisible = false,
+                Effect = new BlurEffect { Radius = 20 }
+            };
+            _artworkBackgroundHost.Children.Add(_artworkBackground);
+            _artworkBackgroundHost.SizeChanged += (sender, args) => UpdateBackgroundClip();
+            _contentGrid.Children.Add(_artworkBackgroundHost);
             BuildCollapsedPanel();
             BuildExpandedPanel();
             BuildHandles();
@@ -527,7 +560,9 @@ namespace MusicPillWidget
             {
                 Topmost = _settings.AlwaysOnTop;
                 byte alpha = (byte)Math.Max(90, Math.Min(255, _settings.Opacity * 255));
-                _pillBrush.Color = Color.FromArgb(alpha, 13, 13, 19);
+                Color accent = ParseAccentColor(_settings.AccentColor);
+                _pillBrush.Color = Color.FromArgb(alpha, accent.R, accent.G, accent.B);
+                _artworkBackground.Opacity = _settings.BackdropOpacity;
                 if (_lockMenuItem != null)
                 {
                     _lockMenuItem.IsChecked = _settings.PositionLocked;
@@ -813,6 +848,7 @@ namespace MusicPillWidget
             bool expanded = _hasMedia && _modeInitialized ? _lastExpanded : _hasMedia;
             _expandedPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             _collapsedPanel.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+            _artworkBackgroundHost.Visibility = expanded && _settings.BlurredBackground ? Visibility.Visible : Visibility.Collapsed;
             UpdateControlsVisibility();
         }
 
@@ -1123,6 +1159,7 @@ namespace MusicPillWidget
             }
             double radius = Math.Min(_pill.ActualWidth, _pill.ActualHeight) / 2 * _settings.PillRoundness;
             _pill.CornerRadius = new CornerRadius(Math.Max(0, radius));
+            UpdateBackgroundClip();
             double maxArtwork = Math.Max(24, _pill.ActualHeight - 8);
             double artwork = Math.Min(maxArtwork, Math.Max(24, _pill.ActualHeight * 0.78 * _settings.ArtworkScale));
             _artworkBorder.Width = artwork;
@@ -1148,6 +1185,21 @@ namespace MusicPillWidget
             _timeText.FontSize = Math.Max(8, 10 * fontScale);
             _artistText.RefreshMaxLines();
             UpdateMarquee();
+        }
+
+        private void UpdateBackgroundClip()
+        {
+            if (_artworkBackgroundHost == null || _artworkBackgroundHost.ActualWidth <= 0 || _artworkBackgroundHost.ActualHeight <= 0)
+            {
+                return;
+            }
+            double radius = _pill != null
+                ? Math.Max(0, _pill.CornerRadius.TopLeft - _pill.BorderThickness.Left)
+                : 0;
+            var clip = new RectangleGeometry(
+                new Rect(0, 0, _artworkBackgroundHost.ActualWidth, _artworkBackgroundHost.ActualHeight), radius, radius);
+            clip.Freeze();
+            _artworkBackgroundHost.Clip = clip;
         }
 
         private void UpdateArtworkClip()
@@ -1322,6 +1374,7 @@ namespace MusicPillWidget
                 _lastMarqueeScrollWidth = -1;
                 _lastMarqueeFontSize = -1;
                 _marqueeRepeatText.Text = string.Empty;
+                _marqueeRepeatText.Visibility = Visibility.Collapsed;
                 _titleViewport.ScrollToHorizontalOffset(0);
                 _titleText.BeginAnimation(UIElement.OpacityProperty, null);
                 _titleText.Opacity = 1;
@@ -1329,15 +1382,27 @@ namespace MusicPillWidget
                 return;
             }
 
-            _marqueeRepeatText.Text = _titleText.Text;
-            _marqueeRepeatText.FontSize = _titleText.FontSize;
-
             double viewWidth = Math.Max(0, _titleViewport.ActualWidth);
             if (viewWidth <= 0)
             {
                 return;
             }
 
+            _titleViewport.UpdateLayout();
+            double titleWidth = Math.Max(0, _titleText.ActualWidth);
+            bool marqueeNeeded = titleWidth > viewWidth + 1;
+
+            if (marqueeNeeded)
+            {
+                _marqueeRepeatText.Text = _titleText.Text;
+                _marqueeRepeatText.FontSize = _titleText.FontSize;
+                _marqueeRepeatText.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _marqueeRepeatText.Text = string.Empty;
+                _marqueeRepeatText.Visibility = Visibility.Collapsed;
+            }
             _titleViewport.UpdateLayout();
             double scrollWidth = Math.Max(0, _titleViewport.ScrollableWidth);
 
@@ -1361,8 +1426,7 @@ namespace MusicPillWidget
             _titleText.Opacity = 1;
             _marqueeHoldUntil = DateTime.UtcNow.AddMilliseconds(1200);
 
-            double titleWidth = Math.Max(0, _titleText.ActualWidth);
-            if (titleWidth <= viewWidth + 1)
+            if (!marqueeNeeded)
             {
                 _marqueeTimer.Stop();
                 _titleViewport.ScrollToHorizontalOffset(0);
@@ -1424,6 +1488,7 @@ namespace MusicPillWidget
             {
                 _lastArtworkData = null;
                 _artworkImage.Source = null;
+                _artworkBackground.Source = null;
                 _artworkImage.Visibility = Visibility.Collapsed;
                 _artworkPlaceholder.Visibility = Visibility.Visible;
                 return;
@@ -1431,6 +1496,7 @@ namespace MusicPillWidget
 
             if (_artworkImage.Source != null && MediaService.BytesEqual(_lastArtworkData, data))
             {
+                _artworkBackground.Source = _artworkImage.Source;
                 _artworkImage.Visibility = Visibility.Visible;
                 _artworkPlaceholder.Visibility = Visibility.Collapsed;
                 return;
@@ -1447,6 +1513,7 @@ namespace MusicPillWidget
                     image.EndInit();
                     image.Freeze();
                     _artworkImage.Source = image;
+                    _artworkBackground.Source = image;
                     _artworkImage.Visibility = Visibility.Visible;
                     _artworkPlaceholder.Visibility = Visibility.Collapsed;
                     _lastArtworkData = data;
@@ -1456,6 +1523,7 @@ namespace MusicPillWidget
             {
                 _lastArtworkData = null;
                 _artworkImage.Source = null;
+                _artworkBackground.Source = null;
                 _artworkImage.Visibility = Visibility.Collapsed;
                 _artworkPlaceholder.Visibility = Visibility.Visible;
             }
