@@ -15,17 +15,64 @@ A small floating music widget for Windows. Music Pill reads playback information
 
 Media controls depend on the player exposing a Windows System Media Transport Controls session. Some apps may provide only part of the track information or controls.
 
-## Build
+## Run from source
 
 Music Pill targets .NET Framework 4.8 and uses WPF plus Windows media-session APIs. The project file restores the Windows SDK contracts and .NET Framework reference assemblies through NuGet, so the build does not depend on hard-coded Windows SDK paths.
 
-Install the .NET SDK, then build from the project folder:
+### Prerequisites
+
+- Windows 10 or Windows 11
+- [Git](https://git-scm.com/download/win)
+- [.NET SDK](https://dotnet.microsoft.com/download) (8.0 or newer)
+
+Verify the tools are installed:
+
+```powershell
+git --version
+dotnet --version
+```
+
+### Step 1 — Clone the repository
+
+```powershell
+git clone https://github.com/Seyrix-Labs/MusicPill.git
+cd MusicPill
+```
+
+### Step 2 — Build the project
 
 ```powershell
 dotnet build MusicPillWidget.csproj --configuration Release
 ```
 
-The executable is created at `bin\Release\net48\MusicPillWidget.exe`. You can also run `.\Build.ps1` from PowerShell as a convenience wrapper.
+Or use the helper script (if PowerShell blocks scripts, run
+`Set-ExecutionPolicy -Scope Process Bypass -Force` first):
+
+```powershell
+.\Build.ps1
+```
+
+### Step 3 — Run Music Pill
+
+```powershell
+.\bin\Release\net48\MusicPillWidget.exe
+```
+
+Or launch it detached:
+
+```powershell
+Start-Process .\bin\Release\net48\MusicPillWidget.exe
+```
+
+The executable is created at `bin\Release\net48\MusicPillWidget.exe`.
+
+### Rebuild after changes
+
+```powershell
+dotnet build MusicPillWidget.csproj --configuration Release
+```
+
+Stop the running widget first, rebuild, then start the exe again.
 
 The project uses the SDK-style C# project format. Its source files are included automatically, including `PillTextBlock.cs`.
 
